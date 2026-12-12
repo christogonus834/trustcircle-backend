@@ -51,7 +51,7 @@
   async forgotPassword(email){return request('/auth/password/forgot',{method:'POST',body:{email}});},
   async completePasswordReset(credentials,password){return request('/auth/password/complete',{method:'POST',body:{...credentials,password}});},
   async refreshSession(refresh_token){const r=await request('/auth/refresh',{method:'POST',body:{refresh_token}});saveSession(r);return r;},
-  async login(email,password,role){const r=await request('/auth/login',{method:'POST',body:{email,password,role}});saveSession(r);return {ok:true,role:r.role,user:r.user};},
+  async login(email,password,role){const r=await request('/auth/login',{method:'POST',body:{email,password,role}});saveSession(r);return {ok:true,role:r.role,user:r.user,mustChangePassword:!!r.must_change_password};},
   async logout(){try{await request('/auth/logout',{method:'POST'});}finally{token='';sessionStorage.removeItem(tokenKey);sessionStorage.removeItem(refreshKey);sessionStorage.removeItem('trust_circle_role');}return {ok:true};},
   async dashboard(){const role=sessionStorage.getItem('trust_circle_role');if(role==='admin'||role==='superadmin'){const raw=await request('/admin/dashboard');cachedAdmin=raw;return mapAdminDashboard(raw);}const d=await request('/member/dashboard');return mapMemberDashboard(d);},
   async role(){const r=await request('/auth/me');return r.user.role;},

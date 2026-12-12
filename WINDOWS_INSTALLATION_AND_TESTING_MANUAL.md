@@ -143,7 +143,6 @@ If Windows hides file extensions, use File Explorer **View → Show → File nam
 | `SUPABASE_SERVICE_ROLE_KEY` | Replace the placeholder with the private service-role key from the same Supabase project. |
 | `AUTH_EMAIL_REDIRECT_URL` | Keep `http://localhost:4000` for local testing. |
 | `AUTH_PASSWORD_RESET_REDIRECT_URL` | Keep `http://localhost:4000` for local testing. |
-| `AUTH_ADMIN_INVITE_REDIRECT_URL` | Keep `http://localhost:4000` for local testing. |
 | `BREVO_API_KEY` | Leave blank for the first local test if Brevo is not configured. |
 | `BREVO_SENDER_EMAIL` | Leave blank unless Brevo is configured and the sender is verified. |
 | `BREVO_WEBHOOK_TOKEN` | Needed when enabling delivery webhooks; use a long random secret of at least 32 characters. |
@@ -182,7 +181,7 @@ npm install
 npm test
 ```
 
-The package currently reports **74 automated contract/static tests**. A successful run ends with a summary showing 74 tests passed and 0 failed. These checks do not prove that your Supabase migrations or live services work; those require the next steps.
+The package currently reports **78 automated contract/static tests**. A successful run ends with a summary showing 78 tests passed and 0 failed. These checks do not prove that your Supabase migrations or live services work; those require the next steps.
 
 5. Start the backend and frontend together:
 
@@ -238,7 +237,7 @@ where p.id = u.id
 6. Check the SQL result. It should update exactly the intended owner profile. If it updates zero rows, confirm that registration completed and that the email is exactly correct. Do not promote an account you cannot identify with certainty.
 7. Sign out and sign back in so the application reloads the account's current role.
 
-After this one-time setup, the active Super Admin can invite Admin accounts from the Super Admin interface. Do not create privileged accounts by editing frontend code or exposing a public role-selection option.
+After this one-time setup, the active Super Admin can create Admin accounts from the Super Admin interface. The system displays a randomly generated temporary password once; give it to the administrator through a secure private channel. The administrator must change it at first sign-in before protected dashboard or API access is allowed. Admins cannot create other Admins. Do not create privileged accounts by editing frontend code or exposing a public role-selection option.
 
 ---
 
@@ -295,20 +294,20 @@ Use a staging environment and fictitious/test details only.
 
 ### C. Admin account
 
-- [ ] Sign in with the Admin account invited by the Super Admin.
+- [ ] Sign in with the Admin account created by the Super Admin using its temporary password.
 - [ ] Open the member directory and search for a test member.
 - [ ] Review assignments and payment proofs.
 - [ ] Open and update a support ticket.
 - [ ] Open the dispute queue and inspect a test dispute.
 - [ ] Open operational reports and try the CSV export.
-- [ ] Confirm that Admin cannot invite another Admin or change Super Admin governance.
+- [ ] Confirm that Admin cannot create another Admin or change Super Admin governance.
 - [ ] Confirm that Admin cannot approve a recipient's payment.
 
 ### D. Super Admin account
 
 - [ ] Sign in with the owner Super Admin account.
-- [ ] Invite an Admin account.
-- [ ] Confirm the invited person can complete account setup and sign in as Admin.
+- [ ] Create an Admin account and securely share the displayed temporary password.
+- [ ] Confirm the Admin must set a new password before accessing the dashboard.
 - [ ] Review administrator status controls.
 - [ ] Confirm that the last active Super Admin cannot be deactivated.
 - [ ] Review audit information.
@@ -343,8 +342,8 @@ These are intentional safeguards, not bugs:
 | Server says an environment variable is missing | Confirm `.env` exists in `backend`, is not `.env.txt`, and contains the required values. |
 | Server cannot connect to Supabase | Check that URL, anon key and service-role key all belong to the same Supabase project. Never send the service-role key to anyone. |
 | Health live works but health ready fails | Check migrations, Supabase credentials and database availability. |
-| Registration email or password reset does not return to the app | Check Supabase Site URL and redirect allow-list, plus the three `AUTH_*_REDIRECT_URL` values. |
-| Admin invite fails | Confirm the owner is signed in as an active Super Admin and the invite redirect URL is allowed in Supabase Auth. |
+| Registration email or password reset does not return to the app | Check Supabase Site URL and redirect allow-list, plus the `AUTH_EMAIL_REDIRECT_URL` and `AUTH_PASSWORD_RESET_REDIRECT_URL` values. |
+| Admin account creation fails | Confirm the owner is signed in as an active Super Admin and the email address is not already registered in Supabase Auth. |
 | Emails are not sent | Confirm Brevo credentials, sender verification, and that both `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` are set together. |
 | Brevo webhook does not update delivery status | It needs a public HTTPS API URL and the correct `x-trust-circle-webhook-token` header. |
 | Browser reports a CORS/origin error | Add the exact frontend origin (scheme, host and port) to `FRONTEND_ORIGINS`, then restart the backend. |
@@ -357,7 +356,7 @@ When reporting a bug, include: **(1)** role used, **(2)** page/screen, **(3)** e
 
 ## 12. What is not yet a production sign-off
 
-The package contains 74 automated local contract/static tests. They are not live Supabase SQL tests, live Auth/Storage tests, live Brevo delivery tests, Android end-to-end tests, penetration tests, or a professional security audit.
+The package contains 78 automated local contract/static tests. They are not live Supabase SQL tests, live Auth/Storage tests, live Brevo delivery tests, Android end-to-end tests, penetration tests, or a professional security audit.
 
 Before real participants or real transfers are involved:
 

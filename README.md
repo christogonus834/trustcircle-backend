@@ -12,7 +12,7 @@ This is the consolidated development package for Trust Circle. It contains the m
 ## Main workflows included
 
 - Member registration, login, password reset (token-hash, PKCE and access/refresh-token callbacks), profile and bank-detail updates.
-- Super Admin-only Admin invitations and administrator status governance.
+- Super Admin-only Admin account creation with a one-time temporary password, forced password change at first sign-in, and administrator status governance.
 - Member dashboard, referral team, stage status, notifications, support requests and payment history.
 - Admin dashboard, member status management, manual payment assignment, proof inspection, dispute queue, support queue, stage configuration, merge preview and operational reports/CSV.
 - Private payment-proof uploads and short-lived signed proof links.
@@ -27,7 +27,7 @@ This is the consolidated development package for Trust Circle. It contains the m
 - The payer uploads proof; the recipient independently checks their bank account and alone may approve receipt.
 - Admin/Super Admin can inspect evidence and investigate disputes, but cannot approve receipt on behalf of a recipient.
 - An unpaid assignment expires after the configured 24-hour window; the payer is suspended for the configured additional 24-hour cooldown. Database time is authoritative.
-- Public registration always creates a Member. Only an active Super Admin can invite and govern Admin accounts.
+- Public registration always creates a Member. Only an active Super Admin can create and govern Admin accounts. The creator receives a random temporary password once; it is not emailed or stored in audit logs. The new Admin must change it before accessing protected features.
 - A manual assignment must match the payer's current active stage package amount and the recipient must have bank details configured.
 - Automatic merge execution is disabled. Manual merge execution is also withheld until the matching, repeat-pairing, fairness, capacity, launch timing, exception and member-data-sharing rules are approved.
 - Configured package amounts are not the same as rewards, money earned, or actual payouts. The financial meaning of rewards/payouts remains unapproved.
@@ -68,7 +68,7 @@ Copy `backend/.env.example` to `backend/.env` and set the values privately:
 - `SUPABASE_SERVICE_ROLE_KEY` — server only; never place it in frontend files or send it in chat.
 - `FRONTEND_ORIGINS` — exact browser origin(s) allowed to call the API.
 - `API_PUBLIC_ORIGIN` — required in the frontend's CSP when frontend and API are deployed on separate hosts.
-- `AUTH_EMAIL_REDIRECT_URL`, `AUTH_PASSWORD_RESET_REDIRECT_URL`, and `AUTH_ADMIN_INVITE_REDIRECT_URL` — Supabase Auth redirect destinations; add each destination to the Supabase Auth redirect allow-list.
+- `AUTH_EMAIL_REDIRECT_URL` and `AUTH_PASSWORD_RESET_REDIRECT_URL` — Supabase Auth redirect destinations; add each destination to the Supabase Auth redirect allow-list. Admin creation uses a temporary password and does not send an invitation email.
 - `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and a random `BREVO_WEBHOOK_TOKEN` of at least 32 characters for production email delivery and webhook authentication.
 - `TRUST_PROXY` — exact trusted reverse-proxy hop count; default is `0`.
 
@@ -86,7 +86,7 @@ where p.id = u.id
   and lower(u.email) = lower('owner@example.com');
 ```
 
-Verify the affected row is the intended owner. Thereafter, that active Super Admin can invite Admin accounts from the Super Admin dashboard. Do not expose a public role-promotion endpoint.
+Verify the affected row is the intended owner. Thereafter, that active Super Admin can create Admin accounts from the Super Admin dashboard. The interface displays a randomly generated temporary password once; share it with the administrator using a secure private channel. The administrator must set a new password at first sign-in before any protected dashboard or API access is allowed. Do not expose a public role-promotion endpoint.
 
 ### 5. Install and run
 
@@ -128,7 +128,7 @@ From `backend/` run:
 npm test
 ```
 
-The current local suite contains 74 automated contract/static tests. Backend and frontend syntax checks are also run before packaging. These checks do **not** replace SQL execution against staging, live Supabase/Brevo tests, browser/device testing, or a professional security review.
+The current local suite contains 78 automated contract/static tests. Backend and frontend syntax checks are also run before packaging. These checks do **not** replace SQL execution against staging, live Supabase/Brevo tests, browser/device testing, or a professional security review.
 
 ## Items intentionally awaiting owner decisions
 

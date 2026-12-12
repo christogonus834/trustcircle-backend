@@ -1,4 +1,5 @@
 const router=require('express').Router();
+const crypto=require('node:crypto');
 const {z}=require('zod');
 const {db,storage}=require('../config/supabase');
 const {allowRoles}=require('../middleware/auth');
@@ -9,24 +10,34 @@ const {buildMergePreview}=require('../services/merge-preview');
 const {fetchAllRows}=require('../utils/pagination');
 router.use(allowRoles('admin','superadmin'));
 
-// Privileged accounts are invitation-only. Public registration always creates members;
-// only an existing Super Admin may elevate an invited account to Admin.
+// Only a Super Admin can create privileged accounts. A random temporary password is
+// returned once to the creator; no password is sent by email or written to audit logs.
 router.post('/admins',allowRoles('superadmin'),asyncRoute(async(req,res)=>{
  const parsed=z.object({name:z.string().trim().min(2).max(100),email:z.string().trim().email().max(254).transform(v=>v.toLowerCase())}).safeParse(req.body||{});
  if(!parsed.success)return res.status(400).json({error:'A valid administrator name and email are required.'});
  const {name,email}=parsed.data;
- const redirectTo=process.env.AUTH_ADMIN_INVITE_REDIRECT_URL||process.env.AUTH_EMAIL_REDIRECT_URL||undefined;
- const {data:invite,error:inviteError}=await db.auth.admin.inviteUserByEmail(email,{data:{full_name:name},...(redirectTo?{redirectTo}:{})});
- if(inviteError){if(/already registered|already exists/i.test(inviteError.message))return res.status(409).json({error:'An account with this email already exists.'});throw inviteError;}
- if(!invite.user)return res.status(502).json({error:'Invitation was sent but the account could not be confirmed. Check Supabase Auth before retrying.'});
- // Auth trigger provisions a safe Member profile first; privilege elevation happens only here.
- const {data:profile,error:profileError}=await db.from('profiles').update({role:'admin',status:'active',full_name:name,updated_at:new Date().toISOString()}).eq('id',invite.user.id).select('id,full_name,role,status,created_at').single();
- if(profileError){
-  await audit(req,'admin_invitation_profile_elevation_failed','profile',invite.user.id,null,{email});
-  return res.status(502).json({error:'Invitation was created, but Admin access could not be provisioned. Do not resend; inspect the account in Supabase.'});
+ const temporaryPassword=crypto.randomBytes(24).toString('base64url');
+ const {data:created,error:createError}=await db.auth.admin.createUser({
+  email,password:temporaryPassword,email_confirm:true,
+  user_metadata:{full_name:name},
+  app_metadata:{must_change_password:true}
+ });
+ if(createError){
+  if(/already registered|already exists/i.test(createError.message))return res.status(409).json({error:'An account with this email already exists.'});
+  throw createError;
  }
- await audit(req,'admin_invited','profile',profile.id,null,{id:profile.id,full_name:profile.full_name,role:profile.role,status:profile.status,email});
- res.status(201).json({ok:true,message:'Admin invitation sent. The invited person must accept it and complete account setup.',admin:profile});
+ if(!created.user)return res.status(502).json({error:'The account could not be confirmed by Supabase. Check Supabase Auth before retrying.'});
+ // The database auth trigger creates a Member profile first. Elevation is performed
+ // only by this Super-Admin-only route, never from caller-supplied role data.
+ const {data:profile,error:profileError}=await db.from('profiles').update({role:'admin',status:'active',full_name:name,updated_at:new Date().toISOString()}).eq('id',created.user.id).select('id,full_name,role,status,created_at').single();
+ if(profileError){
+  await db.auth.admin.deleteUser(created.user.id);
+  await audit(req,'admin_account_provisioning_failed','profile',created.user.id,null,{email});
+  return res.status(502).json({error:'Admin profile setup failed. The incomplete Auth account was removed; you may safely retry.'});
+ }
+ await db.from('member_stages').delete().eq('member_id',created.user.id);
+ await audit(req,'admin_account_created','profile',profile.id,null,{id:profile.id,full_name:profile.full_name,role:profile.role,status:profile.status,email});
+ res.status(201).json({ok:true,message:'Administrator account created. Give the temporary password to the administrator securely; they must change it at first sign-in.',admin:profile,temporaryPassword});
 }));
 
 router.patch('/admins/:id/status',allowRoles('superadmin'),asyncRoute(async(req,res)=>{

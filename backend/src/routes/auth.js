@@ -6,13 +6,14 @@ const { asyncRoute } = require('../utils/http');
 const { authenticate } = require('../middleware/auth');
 const { rateLimit } = require('express-rate-limit');
 
-const signupLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+// Public registration is not capped at five attempts per hour. Recovery and
+// refresh endpoints retain their own rate limits; login has a separate app-level limiter.
 const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
 const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
 
 const emailSchema = z.string().trim().email().max(254).transform(v => v.toLowerCase());
 
-router.post('/register', signupLimiter, asyncRoute(async (req, res) => {
+router.post('/register', asyncRoute(async (req, res) => {
   const schema = z.object({
     name: z.string().trim().min(2).max(100),
     email: emailSchema,
@@ -62,7 +63,7 @@ router.post('/login', asyncRoute(async (req,res) => {
     await authClient.auth.signOut({ scope:'local' });
     return res.status(403).json({ error:'This account is not active or does not have the selected role.' });
   }
-  res.json({ ok:true, access_token:data.session.access_token, refresh_token:data.session.refresh_token, expires_at:data.session.expires_at, role:profile.role, user:{id:profile.id,name:profile.full_name} });
+  res.json({ ok:true, access_token:data.session.access_token, refresh_token:data.session.refresh_token, expires_at:data.session.expires_at, role:profile.role, must_change_password:data.user.app_metadata?.must_change_password===true, user:{id:profile.id,name:profile.full_name} });
 }));
 
 router.post('/refresh', refreshLimiter, asyncRoute(async (req,res) => {
@@ -72,7 +73,7 @@ router.post('/refresh', refreshLimiter, asyncRoute(async (req,res) => {
   if (error || !data.session) return res.status(401).json({ error: 'Session expired. Please sign in again.' });
   const { data: profile, error: profileError } = await db.from('profiles').select('role,status').eq('id', data.user.id).single();
   if (profileError || !profile || profile.status !== 'active') return res.status(403).json({ error: 'This account is not active.' });
-  res.json({ access_token: data.session.access_token, refresh_token: data.session.refresh_token, expires_at: data.session.expires_at, role: profile.role });
+  res.json({ access_token: data.session.access_token, refresh_token: data.session.refresh_token, expires_at: data.session.expires_at, role: profile.role, must_change_password:data.user.app_metadata?.must_change_password===true });
 }));
 
 router.post('/password/forgot', recoveryLimiter, asyncRoute(async (req,res) => {
@@ -124,7 +125,10 @@ router.post('/password/complete', recoveryLimiter, asyncRoute(async (req,res) =>
 router.post('/password/update', authenticate, asyncRoute(async (req,res) => {
   const parsed = z.object({ password: z.string().min(10).max(128) }).safeParse(req.body || {});
   if (!parsed.success) return res.status(400).json({ error: 'Password must contain at least 10 characters.' });
-  const { error } = await db.auth.admin.updateUserById(req.user.id, { password: parsed.data.password });
+  const { error } = await db.auth.admin.updateUserById(req.user.id, {
+    password: parsed.data.password,
+    app_metadata: { ...(req.user.app_metadata || {}), must_change_password: false }
+  });
   if (error) throw error;
   res.json({ ok: true, message: 'Password updated successfully.' });
 }));

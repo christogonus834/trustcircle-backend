@@ -6,13 +6,18 @@ const root = path.resolve(__dirname, '../..');
 const admin = fs.readFileSync(path.join(root, 'backend/src/routes/admin.js'), 'utf8');
 const migration = fs.readFileSync(path.join(root, 'database/migrations/005_admin_governance.sql'), 'utf8');
 
-test('only Super Admin can invite an Admin account', () => {
+test('only Super Admin can create an Admin account with a one-time temporary password', () => {
   assert.match(admin, /router\.post\('\/admins',allowRoles\('superadmin'\)/);
-  assert.match(admin, /inviteUserByEmail/);
+  assert.match(admin, /createUser\(/);
+  assert.match(admin, /crypto\.randomBytes\(24\)/);
+  assert.match(admin, /must_change_password:true/);
+  assert.match(admin, /temporaryPassword/);
+  assert.match(admin, /deleteUser\(created\.user\.id\)/);
+  assert.doesNotMatch(admin, /inviteUserByEmail/);
   assert.match(admin, /role:'admin'/);
 });
 
-test('privileged role is not accepted from the invitation request body', () => {
+test('privileged role is not accepted from the administrator creation request body', () => {
   const route = admin.slice(admin.indexOf("router.post('/admins'"), admin.indexOf("router.patch('/admins/:id/status'"));
   assert.match(route, /name:z\.string\(\)/);
   assert.match(route, /email:z\.string\(\)/);
