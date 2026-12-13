@@ -29,3 +29,24 @@ test('password recovery and refresh routes exist', () => {
   assert.match(auth, /router\.post\('\/password\/forgot'/);
   assert.match(auth, /router\.post\('\/password\/update'/);
 });
+
+
+test('registration uses an isolated Supabase Auth client and does not install a shared-IP signup limiter', () => {
+  const server = fs.readFileSync(path.join(root, 'backend/src/server.js'), 'utf8');
+  assert.match(auth, /createClient\(process\.env\.SUPABASE_URL, process\.env\.SUPABASE_ANON_KEY/);
+  assert.match(auth, /request-scoped Auth client/);
+  assert.doesNotMatch(server, /app\.use\(['\"]\/api\/auth\/register['\"],?\s*authLimiter/);
+});
+
+test('registration returns a clear 429 response when Supabase throttles signups', () => {
+  assert.match(auth, /status === 429/);
+  assert.match(auth, /Registration service is temporarily busy/);
+  assert.match(auth, /Retry-After/);
+});
+
+test('login throttling is isolated by account so shared networks do not lock out other users', () => {
+  const server = fs.readFileSync(path.join(root, 'backend/src/server.js'), 'utf8');
+  assert.match(server, /keyGenerator:\s*\(req\)\s*=>/);
+  assert.match(server, /req\.body\?\.email/);
+  assert.match(server, /skipSuccessfulRequests:\s*true/);
+});

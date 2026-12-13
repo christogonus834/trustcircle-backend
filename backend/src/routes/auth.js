@@ -24,23 +24,45 @@ router.post('/register', asyncRoute(async (req, res) => {
   const parsed = schema.safeParse(req.body || {});
   if (!parsed.success) return res.status(400).json({ error: 'Enter a valid name, email, password (at least 10 characters), and optional phone/referral code.' });
   const v = parsed.data;
-  const { data, error } = await authClient.auth.signUp({
-    email: v.email,
-    password: v.password,
-    options: {
-      data: { full_name: v.name, phone: v.phone || null, referral_code: v.referralCode || null },
-      emailRedirectTo: process.env.AUTH_EMAIL_REDIRECT_URL || undefined
-    }
+  // Use a fresh, request-scoped Auth client for every signup. This prevents
+  // concurrent registrations from sharing mutable auth state in one client.
+  const signupClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false }
   });
+  let data, error;
+  try {
+    ({ data, error } = await signupClient.auth.signUp({
+      email: v.email,
+      password: v.password,
+      options: {
+        data: { full_name: v.name, phone: v.phone || null, referral_code: v.referralCode || null },
+        emailRedirectTo: process.env.AUTH_EMAIL_REDIRECT_URL || undefined
+      }
+    }));
+  } catch (providerError) {
+    // Surface provider throttling as 429 instead of disguising it as a generic 500.
+    const status = Number(providerError?.status) || 500;
+    if (status === 429) {
+      res.setHeader('Retry-After', String(providerError?.retryAfter || 60));
+      return res.status(429).json({ error: 'Registration service is temporarily busy. Please try again shortly.' });
+    }
+    throw providerError;
+  }
   if (error) {
+    const status = Number(error.status) || 400;
+    if (status === 429) {
+      const retryAfter = Number(error.retryAfter) || 60;
+      res.setHeader('Retry-After', String(retryAfter));
+      return res.status(429).json({ error: 'Registration service is temporarily busy. Please try again shortly.' });
+    }
     const message = /already registered|already exists/i.test(error.message)
       ? 'An account with this email already exists.'
       : /referral code/i.test(error.message)
         ? 'The referral code is invalid or unavailable.'
         : 'Registration could not be completed. Check your details and try again.';
-    return res.status(400).json({ error: message });
+    return res.status(status >= 400 && status < 500 ? status : 400).json({ error: message });
   }
-  // Supabase may require email confirmation, in which case no session is returned yet.
+  // With Supabase email confirmation disabled, a successful signup returns a session for immediate dashboard access.
   const { data: profile } = data.user
     ? await db.from('profiles').select('id,full_name,role,status,referral_code').eq('id', data.user.id).maybeSingle()
     : { data: null };

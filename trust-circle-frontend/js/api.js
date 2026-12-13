@@ -22,7 +22,12 @@
    try{await refreshing;response=await send();}catch(e){token='';sessionStorage.removeItem(tokenKey);sessionStorage.removeItem(refreshKey);sessionStorage.removeItem('trust_circle_role');throw e;}
   }
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(payload.error||`Request failed (${response.status})`);
+  if(!response.ok){
+   const fallback=response.status===429
+    ?'Too many requests for this account. Please wait briefly and try again.'
+    :`Request failed (${response.status})`;
+   throw new Error(payload.error||fallback);
+  }
   return payload;
  }
  const unsupported=(name)=>Promise.reject(new Error(`${name} is not yet connected to the production API.`));

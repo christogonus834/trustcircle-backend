@@ -5,7 +5,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
-const { rateLimit } = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { validateEnv } = require('./config/env');
 const { db } = require('./config/supabase');
 const { authenticate } = require('./middleware/auth');
@@ -56,7 +56,21 @@ function createApp() {
   }));
   app.use(express.json({ limit: '1mb' }));
 
-  const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+  // Login failures are throttled per IP + account, not per shared public IP.
+  // This prevents one person on an office/mobile network from locking out others.
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => {
+      const ip = req.ip ? ipKeyGenerator(req.ip) : 'unknown-ip';
+      const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
+      return `${ip}:${email || 'unknown-account'}`;
+    },
+    message: { error: 'Too many unsuccessful sign-in attempts for this account. Please try again in 15 minutes.' }
+  });
   const webhookLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false });
   app.use('/api/auth/login', authLimiter);
   app.get('/api/health/live', (_req, res) => res.json({ ok: true, status: 'live' }));

@@ -43,3 +43,11 @@ test('admin route exposes only a read-only preview endpoint; no merge execution 
   assert.doesNotMatch(source, /router\.(post|put|patch|delete)\('\/merge/);
   assert.match(source, /buildMergePreview/);
 });
+
+
+test('both Admin and Super Admin can access the merge review area', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/routes/admin.js'), 'utf8');
+  const frontend = fs.readFileSync(path.join(__dirname, '../../trust-circle-frontend/js/app.js'), 'utf8');
+  assert.match(source, /router\.use\(allowRoles\('admin','superadmin'\)\)/);
+  assert.match(frontend, /\["overview","members","assignments","proofs","disputes","stages","merging","reports","settings"\]/);
+});
