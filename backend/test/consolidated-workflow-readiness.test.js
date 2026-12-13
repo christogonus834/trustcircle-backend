@@ -46,8 +46,11 @@ test('Admin member and dispute actions pass record UUIDs, not row indexes', () =
   assert.match(app, /API\.updateMemberStatus\(id,s\)/);
 });
 
-test('production login exposes account role selection and password recovery supports PKCE', () => {
-  assert.match(app, /<select id="role" class="field"><option value="member">Member<\/option><option value="admin">Admin<\/option><option value="superadmin">Super Admin<\/option><\/select>/);
+test('production login determines account role from the authenticated profile and password recovery supports PKCE', () => {
+  assert.doesNotMatch(app, /id="role"/);
+  assert.match(app, /role=result\.role/);
+  assert.match(auth, /profile\.status !== 'active'/);
+  assert.doesNotMatch(auth, /profile\.role !== role/);
   assert.match(app, /recoveryQuery\.get\('code'\)/);
   assert.match(auth, /exchangeCodeForSession\(parsed\.data\.auth_code\)/);
   assert.match(auth, /auth_code: z\.string\(\)/);

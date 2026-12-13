@@ -54,12 +54,12 @@ router.post('/register', asyncRoute(async (req, res) => {
 }));
 
 router.post('/login', asyncRoute(async (req,res) => {
-  const { email, password, role } = req.body || {};
-  if (!email || !password || !['member','admin','superadmin'].includes(role)) return res.status(400).json({ error:'Valid email, password and role are required.' });
+  const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error:'Email and password are required.' });
   const { data, error } = await authClient.auth.signInWithPassword({ email:String(email).trim().toLowerCase(), password });
   if (error || !data.user) return res.status(401).json({ error:'Email or password is incorrect.' });
   const { data: profile, error: pErr } = await db.from('profiles').select('id,full_name,role,status').eq('id',data.user.id).single();
-  if (pErr || !profile || profile.status !== 'active' || profile.role !== role) {
+  if (pErr || !profile || profile.status !== 'active') {
     await authClient.auth.signOut({ scope:'local' });
     return res.status(403).json({ error:'This account is not active or does not have the selected role.' });
   }

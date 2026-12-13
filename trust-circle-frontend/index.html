@@ -8,9 +8,11 @@
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+<div id="initial-loader" class="initial-loader" role="status" aria-label="Loading Trust Circle"><img src="assets/trust-circle-logo.png" alt=""><span>Trust Circle</span></div>
 <div id="app"></div>
 <script src="js/config.js"></script>
 <script src="js/mock-api.js"></script>
 <script src="js/api.js"></script>
 <script src="js/app.js"></script>
+<script>window.addEventListener("load",function(){const loader=document.getElementById("initial-loader");if(loader){loader.classList.add("is-hidden");window.setTimeout(()=>loader.remove(),450);}});</script>
 </body></html>

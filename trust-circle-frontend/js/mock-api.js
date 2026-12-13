@@ -46,10 +46,7 @@ window.MockAPI = (() => {
   a.deadline=a.status==="Awaiting payment"?formatRemaining(Math.max(0,a.deadlineAt-now)):"—";
  }
  return {
-  async login(email,password,selectedRole){
-   const requestedRole=(selectedRole||"member").toLowerCase();
-   const allowedRoles=["member","admin","superadmin"];
-   if(!allowedRoles.includes(requestedRole)) return {ok:false,message:"Please select a valid dashboard role."};
+  async login(email,password){
    const normalizedEmail=String(email||"").trim().toLowerCase();
    if(String(password||"")!=="demo123") return {ok:false,message:"For this demo, use the password demo123."};
    const acceptedEmails={
@@ -57,9 +54,8 @@ window.MockAPI = (() => {
     admin:["admin@trustcircle.demo"],
     superadmin:["superadmin@trustcircle.demo"]
    };
-   if(!acceptedEmails[requestedRole].includes(normalizedEmail)) {
-    return {ok:false,message:requestedRole==="member"?"For the Member demo, use member@trustcircle.demo or celestine@trustcircle.demo.":`Use ${acceptedEmails[requestedRole][0]} for the selected demo role.`};
-   }
+   const requestedRole=Object.keys(acceptedEmails).find(accountRole=>acceptedEmails[accountRole].includes(normalizedEmail));
+   if(!requestedRole) return {ok:false,message:"Email or password is incorrect."};
    role=requestedRole;
    return {ok:true,role,user:db.member};
   },
