@@ -24,11 +24,17 @@ router.post('/register', asyncRoute(async (req, res) => {
   const parsed = schema.safeParse(req.body || {});
   if (!parsed.success) return res.status(400).json({ error: 'Enter a valid name, email, password (at least 10 characters), and optional phone/referral code.' });
   const v = parsed.data;
-  // Use a fresh, request-scoped Auth client for every signup. This prevents
-  // concurrent registrations from sharing mutable auth state in one client.
+  const requestId = req.id || 'registration-request';
+
+  // Use a request-scoped Auth client: concurrent requests never share auth/session state.
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+    console.error({ requestId, event: 'registration_config_error', reason: 'supabase_auth_config_missing' });
+    return res.status(503).json({ error: 'Registration is temporarily unavailable. Please try again shortly.', requestId });
+  }
   const signupClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false }
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   });
+
   let data, error;
   try {
     ({ data, error } = await signupClient.auth.signUp({
@@ -40,37 +46,55 @@ router.post('/register', asyncRoute(async (req, res) => {
       }
     }));
   } catch (providerError) {
-    // Surface provider throttling as 429 instead of disguising it as a generic 500.
-    const status = Number(providerError?.status) || 500;
+    const status = Number(providerError?.status || providerError?.statusCode) || 500;
+    // Log provider diagnostics only; never log email, password, tokens or request body.
+    console.error({ requestId, event: 'registration_provider_exception', status, code: providerError?.code || null, message: String(providerError?.message || 'unknown').slice(0, 300) });
     if (status === 429) {
-      res.setHeader('Retry-After', String(providerError?.retryAfter || 60));
-      return res.status(429).json({ error: 'Registration service is temporarily busy. Please try again shortly.' });
+      res.setHeader('Retry-After', String(Number(providerError?.retryAfter) || 60));
+      return res.status(429).json({ error: 'Registration service is temporarily busy. Please try again shortly.', requestId });
     }
-    throw providerError;
+    return res.status(502).json({ error: 'We could not reach the registration service. Please try again shortly.', requestId });
   }
+
   if (error) {
-    const status = Number(error.status) || 400;
+    const status = Number(error.status || error.statusCode) || 400;
+    console.error({ requestId, event: 'registration_provider_error', status, code: error.code || null, message: String(error.message || 'unknown').slice(0, 300) });
     if (status === 429) {
-      const retryAfter = Number(error.retryAfter) || 60;
-      res.setHeader('Retry-After', String(retryAfter));
-      return res.status(429).json({ error: 'Registration service is temporarily busy. Please try again shortly.' });
+      res.setHeader('Retry-After', String(Number(error.retryAfter) || 60));
+      return res.status(429).json({ error: 'Registration service is temporarily busy. Please try again shortly.', requestId });
     }
-    const message = /already registered|already exists/i.test(error.message)
+    const message = /already registered|already exists|user already registered/i.test(error.message)
       ? 'An account with this email already exists.'
       : /referral code/i.test(error.message)
         ? 'The referral code is invalid or unavailable.'
-        : 'Registration could not be completed. Check your details and try again.';
-    return res.status(status >= 400 && status < 500 ? status : 400).json({ error: message });
+        : /phone/i.test(error.message)
+          ? 'Please check the phone number and try again.'
+          : /stage|member_stages|profiles|trigger|database/i.test(error.message)
+            ? 'Your account could not be created because of a database setup issue. Please contact support.'
+            : 'Registration could not be completed. Check your details and try again.';
+    return res.status(status >= 400 && status < 500 ? status : 400).json({ error: message, requestId });
   }
-  // With Supabase email confirmation disabled, a successful signup returns a session for immediate dashboard access.
-  const { data: profile } = data.user
-    ? await db.from('profiles').select('id,full_name,role,status,referral_code').eq('id', data.user.id).maybeSingle()
-    : { data: null };
+
+  // With Confirm Email disabled, Supabase returns a session for immediate login.
+  // Profile lookup is best-effort because the auth trigger is responsible for creation.
+  let profile = null;
+  if (data?.user && db) {
+    const profileResult = await db.from('profiles')
+      .select('id,full_name,role,status,referral_code')
+      .eq('id', data.user.id)
+      .maybeSingle();
+    if (profileResult.error) {
+      console.error({ requestId, event: 'registration_profile_lookup_error', code: profileResult.error.code || null, message: String(profileResult.error.message || 'unknown').slice(0, 300) });
+    } else {
+      profile = profileResult.data;
+    }
+  }
+
   res.status(201).json({
     ok: true,
-    requiresEmailConfirmation: !data.session,
-    message: data.session ? 'Your Trust Circle account has been created.' : 'Registration received. Check your email to confirm your account.',
-    ...(data.session ? { access_token: data.session.access_token, refresh_token: data.session.refresh_token, expires_at: data.session.expires_at } : {}),
+    requiresEmailConfirmation: !data?.session,
+    message: data?.session ? 'Your Trust Circle account has been created.' : 'Registration received. Check your email to confirm your account.',
+    ...(data?.session ? { access_token: data.session.access_token, refresh_token: data.session.refresh_token, expires_at: data.session.expires_at } : {}),
     ...(profile ? { user: { id: profile.id, name: profile.full_name, role: profile.role, status: profile.status, referralCode: profile.referral_code } } : {})
   });
 }));
