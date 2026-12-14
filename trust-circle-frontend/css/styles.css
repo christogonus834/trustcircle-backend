@@ -63,3 +63,17 @@ html,body{margin:0;min-height:100%;font-family:"DM Sans",Arial,sans-serif;color:
 .initial-loader img{width:112px;height:112px;object-fit:contain}
 .initial-loader span{font-size:19px;font-weight:800;letter-spacing:.2px;color:var(--navy)}
 .initial-loader.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+
+
+/* API wait overlay: remains visible only while a backend request is in progress. */
+.api-loader{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(1,11,82,.78);backdrop-filter:blur(5px)}
+.api-loader.is-visible{display:flex}
+.api-loader-card{width:min(340px,100%);padding:30px 24px;border-radius:24px;background:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;box-shadow:0 18px 55px #0004}
+.api-loader-card img{width:82px;height:82px;object-fit:contain;animation:tc-logo-pulse 1.45s ease-in-out infinite}
+.api-loader-card strong{font-size:17px;color:var(--navy)}
+.api-loader-card span{font-size:13px;line-height:1.5;color:#52618C}
+@keyframes tc-logo-pulse{0%,100%{opacity:.38;transform:scale(.94)}50%{opacity:1;transform:scale(1.04)}}
+.community-card{background:#fff;border:1px solid #D6E5FA;border-left:5px solid var(--gold);border-radius:19px;padding:16px 17px;margin:18px 0;box-shadow:0 5px 18px #010B520a}
+.community-card strong{display:block;color:var(--navy);font-size:16px;margin-bottom:5px}
+.community-card p{font-size:13px;line-height:1.45;color:#52618C;margin:0 0 12px}
+.community-card a{display:inline-flex;align-items:center;justify-content:center;padding:11px 16px;border-radius:12px;background:var(--royal);color:#fff;font-weight:800;text-decoration:none}

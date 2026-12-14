@@ -26,6 +26,29 @@ router.post('/register', asyncRoute(async (req, res) => {
   const v = parsed.data;
   const requestId = req.id || 'registration-request';
 
+  // Validate optional unique phone/referral fields before Supabase Auth invokes
+  // the database trigger. Supabase otherwise masks trigger exceptions as a
+  // generic "Database error saving new user" response.
+  if (!db) {
+    console.error({ requestId, event: 'registration_config_error', reason: 'database_client_unavailable' });
+    return res.status(503).json({ error: 'Registration is temporarily unavailable. Please try again shortly.', requestId });
+  }
+  const checks = await Promise.all([
+    v.phone ? db.from('profiles').select('id').eq('phone', v.phone).limit(1) : Promise.resolve({ data: [], error: null }),
+    v.referralCode ? db.from('profiles').select('id').eq('referral_code', v.referralCode.toUpperCase()).eq('status', 'active').eq('role', 'member').limit(1) : Promise.resolve({ data: [{}], error: null })
+  ]);
+  const [phoneCheck, referralCheck] = checks;
+  if (phoneCheck.error || referralCheck.error) {
+    console.error({ requestId, event: 'registration_preflight_error', phoneCode: phoneCheck.error?.code || null, referralCode: referralCheck.error?.code || null });
+    return res.status(503).json({ error: 'We could not verify your registration details right now. Please try again shortly.', requestId });
+  }
+  if (v.phone && phoneCheck.data?.length) {
+    return res.status(409).json({ error: 'This phone number is already linked to an account. Use another number or contact support.', requestId });
+  }
+  if (v.referralCode && !referralCheck.data?.length) {
+    return res.status(400).json({ error: 'The referral code is invalid or unavailable. Check it with the person who referred you, or leave it blank.', requestId });
+  }
+
   // Use a request-scoped Auth client: concurrent requests never share auth/session state.
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
     console.error({ requestId, event: 'registration_config_error', reason: 'supabase_auth_config_missing' });

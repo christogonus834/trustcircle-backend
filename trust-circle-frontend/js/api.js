@@ -15,20 +15,34 @@
  const saveSession=(r)=>{if(r.access_token){token=r.access_token;sessionStorage.setItem(tokenKey,token);}if(r.refresh_token)sessionStorage.setItem(refreshKey,r.refresh_token);if(r.role)sessionStorage.setItem('trust_circle_role',r.role);};
  const headers=(json=true)=>({...((json)?{'Content-Type':'application/json'}:{}),...(token?{Authorization:`Bearer ${token}`}:{})});
  async function request(path,{method='GET',body,form=false}={}){
-  const send=()=>fetch(`${base}${path}`,{method,headers:headers(!form),...(body!==undefined?{body:form?body:JSON.stringify(body)}:{})});
-  let response=await send();
-  if(response.status===401 && !path.startsWith('/auth/') && sessionStorage.getItem(refreshKey)){
-   if(!refreshing)refreshing=(async()=>{const rr=await fetch(`${base}/auth/refresh`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:sessionStorage.getItem(refreshKey)})});const rp=await rr.json().catch(()=>({}));if(!rr.ok)throw new Error(rp.error||'Session expired. Please sign in again.');saveSession(rp);return rp;})().finally(()=>{refreshing=null;});
-   try{await refreshing;response=await send();}catch(e){token='';sessionStorage.removeItem(tokenKey);sessionStorage.removeItem(refreshKey);sessionStorage.removeItem('trust_circle_role');throw e;}
+  const loader=window.TrustCircleLoader;
+  loader?.begin?.();
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),90000);
+  try{
+   const send=()=>fetch(`${base}${path}`,{method,headers:headers(!form),...(body!==undefined?{body:form?body:JSON.stringify(body)}:{}),signal:controller.signal});
+   let response=await send();
+   if(response.status===401 && !path.startsWith('/auth/') && sessionStorage.getItem(refreshKey)){
+    if(!refreshing)refreshing=(async()=>{const rr=await fetch(`${base}/auth/refresh`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:sessionStorage.getItem(refreshKey)}),signal:controller.signal});const rp=await rr.json().catch(()=>({}));if(!rr.ok)throw new Error(rp.error||'Session expired. Please sign in again.');saveSession(rp);return rp;})().finally(()=>{refreshing=null;});
+    try{await refreshing;response=await send();}catch(e){token='';sessionStorage.removeItem(tokenKey);sessionStorage.removeItem(refreshKey);sessionStorage.removeItem('trust_circle_role');throw e;}
+   }
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok){
+    const fallback=response.status===429
+     ?'Too many requests for this account. Please wait briefly and try again.'
+     :`Request failed (${response.status})`;
+    const message=payload.error||fallback;
+    throw new Error(payload.requestId?`${message} (Reference: ${payload.requestId})`:message);
+   }
+   return payload;
+  }catch(error){
+   if(error?.name==='AbortError')throw new Error('The server is taking longer than expected to respond. Please try again.');
+   if(error instanceof TypeError)throw new Error('We could not connect to Trust Circle. Please check your internet connection and try again.');
+   throw error;
+  }finally{
+   clearTimeout(timeout);
+   loader?.end?.();
   }
-  const payload=await response.json().catch(()=>({}));
-  if(!response.ok){
-   const fallback=response.status===429
-    ?'Too many requests for this account. Please wait briefly and try again.'
-    :`Request failed (${response.status})`;
-   throw new Error(payload.error||fallback);
-  }
-  return payload;
  }
  const unsupported=(name)=>Promise.reject(new Error(`${name} is not yet connected to the production API.`));
  const prettyStatus=s=>({active:'Active',suspended:'Suspended',inactive:'Inactive',open:'Open',under_investigation:'Under investigation',resolved:'Resolved',closed:'Closed'}[String(s||'').toLowerCase()]||s);
